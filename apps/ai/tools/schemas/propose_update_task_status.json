@@ -1,0 +1,42 @@
+{
+  "$id": "urn:worksphere:ai:tool:propose_update_task_status",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Propose changing a task's status. A person must approve it.",
+  "properties": {
+    "status": {
+      "enum": [
+        "todo",
+        "in_progress",
+        "blocked",
+        "done"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "task_id": {
+      "format": "uuid",
+      "title": "Task Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "task_id",
+    "status"
+  ],
+  "title": "propose_update_task_status",
+  "type": "object",
+  "x-worksphere": {
+    "compensation": "gateway /v1/ai/proposals/{id}/compensate (see docs/ai/api.md)",
+    "executes_writes": false,
+    "idempotency": "sha256(organisation|thread|tool|canonical-args), enforced UNIQUE per org",
+    "kind": "propose-write",
+    "required_scope": "tasks:propose",
+    "roles_allowed": [
+      "organisation_owner",
+      "project_manager",
+      "team_member"
+    ],
+    "timeout_seconds": 5.0
+  }
+}

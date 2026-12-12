@@ -1,0 +1,56 @@
+# Alert rules for the AI service. Load with `rule_files:` in prometheus.yml. Thresholds are starting points:
+# tune them from a week of real traffic (see docs/ai/operations.md "Budgets and alerts").
+groups:
+  - name: worksphere-ai
+    rules:
+      - alert: AiProviderCircuitOpen
+        expr: max(ai_circuit_breaker_open) == 1
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "AI provider circuit breaker open: answers are degraded (extractive fallback)"
+          runbook: "docs/ai/operations.md#provider-outage"
+      - alert: AiDegradedAnswerRatioHigh
+        expr: sum(rate(ai_fallback_total[10m])) / clamp_min(sum(rate(ai_requests_total[10m])), 0.01) > 0.2
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: ">20% of answers are fallback/degraded for 10 minutes", runbook: "docs/ai/operations.md#provider-outage" }
+      - alert: AiLatencyP95OverBudget
+        expr: histogram_quantile(0.95, sum by (le) (rate(ai_request_latency_seconds_bucket[10m]))) > 8
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: "AI p95 latency above the 8s budget", runbook: "docs/ai/operations.md#budgets-and-alerts" }
+      - alert: AiSpendOverDailyBudget
+        expr: increase(ai_estimated_cost_usd_total[24h]) > 25
+        labels: { severity: page }
+        annotations: { summary: "Estimated AI spend over $25/24h budget: consider disabling via the ai_assistant flag", runbook: "docs/ai/operations.md#kill-switches" }
+      - alert: AiTokenBurnSpike
+        expr: sum(rate(ai_tokens_total[15m])) > 3 * sum(rate(ai_tokens_total[15m] offset 1d)) and sum(rate(ai_tokens_total[15m])) > 50
+        for: 15m
+        labels: { severity: ticket }
+        annotations: { summary: "Token use is >3x the same time yesterday (abuse, loop or prompt regression)" }
+      - alert: AiGuardActivationsSpike
+        expr: sum(rate(ai_guard_events_total[10m])) > 0.2
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: "Sustained prompt-injection / exfiltration guard activations: possible attack", runbook: "docs/ai/security.md" }
+      - alert: AiAgentEscalationsHigh
+        expr: sum(rate(ai_agent_runs_total{status="escalated"}[15m])) / clamp_min(sum(rate(ai_agent_runs_total[15m])), 0.01) > 0.3
+        for: 15m
+        labels: { severity: ticket }
+        annotations: { summary: ">30% of agent runs escalate to a human (tool failures or loops)" }
+      - alert: AiToolFailures
+        expr: sum(rate(ai_tool_calls_total{outcome!="ok"}[10m])) / clamp_min(sum(rate(ai_tool_calls_total[10m])), 0.01) > 0.1
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: ">10% of agent tool calls failing" }
+      - alert: AiNoEvidenceRateHigh
+        expr: sum(rate(ai_no_evidence_total[30m])) / clamp_min(sum(rate(ai_requests_total{route="ask"}[30m])), 0.01) > 0.5
+        for: 30m
+        labels: { severity: ticket }
+        annotations: { summary: "Over half of questions find no evidence: index may be stale or empty (check ai_index_documents_total)" }
+      - alert: AiServiceDown
+        expr: up{job="ai"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations: { summary: "AI service unreachable. Core WorkSphere is unaffected (gateway returns 503 ai_unavailable)", runbook: "docs/ai/operations.md#ai-service-down" }

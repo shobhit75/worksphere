@@ -1,0 +1,41 @@
+services:
+  nginx:
+    volumes:
+      - ./infra/nginx/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infra/certs:/etc/nginx/certs:ro
+    ports:
+      - "443:443"
+      - "80:80"
+
+  postgres:
+    ports: []
+
+  redis:
+    ports: []
+
+  api:
+    environment:
+      NODE_ENV: production
+      SEED_ON_START: "false"
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:?set a unique AI_SERVICE_SECRET of at least 32 characters}
+
+  web:
+    environment:
+      NODE_ENV: production
+
+  # Production AI: the mock provider is refused by the service itself (AI_ENV=production), secrets must be supplied
+  # by the environment/secret store, and only the AI container gets outbound access (to reach the model provider).
+  ai:
+    environment:
+      AI_ENV: production
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:?set a unique AI_SERVICE_SECRET of at least 32 characters}
+      AI_PROVIDER: ${AI_PROVIDER:?set AI_PROVIDER (the mock provider is refused in production)}
+      AI_API_KEY: ${AI_API_KEY:?set AI_API_KEY via your secret store}
+      AI_DATABASE_URL: ${AI_DATABASE_URL:?set AI_DATABASE_URL for the rotated atlas_ai role}
+    networks: [ai_net, db_ai, egress]
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 1G }
+
+networks:
+  egress: {}

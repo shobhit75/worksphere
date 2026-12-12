@@ -1,0 +1,163 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      live_smoke:
+        description: "Run the gated live-provider smoke test (needs AI_SMOKE_* secrets)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PGVECTOR_IMAGE: pgvector/pgvector:pg16
+
+jobs:
+  javascript:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: atlas, POSTGRES_PASSWORD: atlas_dev_password, POSTGRES_DB: atlas_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U atlas" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://atlas:atlas_dev_password@localhost:5432/atlas_test
+      REDIS_URL: redis://localhost:6379
+      RUN_DB_TESTS: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      # Deterministic: fake AI transport, no network, no model. Includes the gateway auth/approval/idempotency tests.
+      - run: npm test
+      - run: npm run build --workspace @atlas/web
+
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: atlas, POSTGRES_PASSWORD: atlas_dev_password, POSTGRES_DB: atlas_fresh }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U atlas" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      # Lints naming/order/destructive statements, applies to a FRESH database, re-applies (idempotency),
+      # and asserts RLS is on and the atlas_ai role is least-privilege.
+      - run: npm run migrate:check --workspace @atlas/api
+        env:
+          DATABASE_URL: postgres://atlas:atlas_dev_password@localhost:5432/atlas_fresh
+
+  ai-service:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: { POSTGRES_USER: atlas, POSTGRES_PASSWORD: atlas_dev_password, POSTGRES_DB: atlas_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U atlas" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: apps/ai/requirements-dev.txt }
+      - run: npm ci
+      - run: pip install -r apps/ai/requirements-dev.txt
+      # The Python isolation tests need the real schema (roles, RLS) -> migrate with the API's own migrator.
+      - run: npm run migrate --workspace @atlas/api
+        env:
+          DATABASE_URL: postgres://atlas:atlas_dev_password@localhost:5432/atlas_test
+      - name: Unit, API, agent, pipeline and real-pgvector isolation tests
+        working-directory: apps/ai
+        env:
+          RUN_DB_TESTS: "true"
+          AI_TEST_ADMIN_URL: postgres://atlas:atlas_dev_password@localhost:5432/atlas_test
+          AI_TEST_AI_URL: postgres://atlas_ai:atlas_ai_dev_password@localhost:5432/atlas_test
+        run: python -m pytest -q
+      - name: Static security analysis (bandit, medium+ severity fails the build)
+        working-directory: apps/ai
+        run: bandit -q -r app pipeline evals -ll
+      - name: Dependency vulnerability audit
+        working-directory: apps/ai
+        run: pip install pip-audit==2.7.3 && pip-audit -r requirements.txt --strict
+      - name: Eval gate (golden set + thresholds; any safety-metric failure blocks the merge)
+        working-directory: apps/ai
+        run: python -m evals.run_evals --out evals/reports/ci.json
+      - name: Upload eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: ai-eval-report, path: apps/ai/evals/reports/ci.json, if-no-files-found: warn }
+
+  # Optional, gated: only on manual dispatch (or a repo variable) AND only when the secrets exist. Never runs on forks.
+  ai-live-smoke:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.live_smoke && github.repository_owner == github.event.repository.owner.login }}
+    needs: [ai-service]
+    runs-on: ubuntu-latest
+    environment: ai-live-smoke   # protected environment: required reviewers + secrets scoped here
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: apps/ai/requirements-dev.txt }
+      - run: pip install -r apps/ai/requirements-dev.txt
+      - name: Live provider smoke (one tiny request; asserts only shape, citations and budget, not wording)
+        working-directory: apps/ai
+        env:
+          AI_SMOKE_BASE_URL: ${{ secrets.AI_SMOKE_BASE_URL }}
+          AI_SMOKE_API_KEY: ${{ secrets.AI_SMOKE_API_KEY }}
+          AI_SMOKE_MODEL: ${{ secrets.AI_SMOKE_MODEL }}
+        run: |
+          if [ -z "$AI_SMOKE_API_KEY" ]; then echo "AI_SMOKE_API_KEY not configured; skipping"; exit 0; fi
+          python -m evals.live_smoke
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose config --quiet
+      - name: Production overlay must refuse to render without AI secrets
+        run: "! docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet"
+      - name: Production overlay renders when secrets are supplied
+        env:
+          AI_SERVICE_SECRET: ci-only-secret-0123456789abcdef0123456789
+          AI_PROVIDER: openai_compat
+          AI_API_KEY: ci-placeholder
+          AI_DATABASE_URL: postgres://atlas_ai:placeholder@postgres:5432/atlas
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+      - name: Build the AI image (non-root, healthcheck present)
+        run: |
+          docker build -f apps/ai/Dockerfile -t worksphere-ai:ci .
+          test "$(docker run --rm --entrypoint id worksphere-ai:ci -u)" = "10001"
+          docker inspect worksphere-ai:ci --format '{{json .Config.Healthcheck}}' | grep -q CMD
+
+  python-analytics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r apps/analytics/requirements.txt
+      - run: pytest -q apps/analytics

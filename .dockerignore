@@ -1,0 +1,11 @@
+**/node_modules
+**/.next
+**/__pycache__
+**/.pytest_cache
+**/coverage
+.git
+.env
+.env.*
+!.env.example
+infra/certs
+backups

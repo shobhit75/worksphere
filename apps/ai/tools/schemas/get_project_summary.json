@@ -1,0 +1,32 @@
+{
+  "$id": "urn:worksphere:ai:tool:get_project_summary",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Task counts by status and overdue count for one project.",
+  "properties": {
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "title": "get_project_summary",
+  "type": "object",
+  "x-worksphere": {
+    "compensation": null,
+    "executes_writes": false,
+    "idempotency": null,
+    "kind": "read",
+    "required_scope": "projects:read",
+    "roles_allowed": [
+      "auditor",
+      "organisation_owner",
+      "project_manager",
+      "team_member"
+    ],
+    "timeout_seconds": 5.0
+  }
+}

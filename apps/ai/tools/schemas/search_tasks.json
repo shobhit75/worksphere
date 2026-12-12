@@ -1,0 +1,76 @@
+{
+  "$id": "urn:worksphere:ai:tool:search_tasks",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Find tasks by words in the title/description, status or project.",
+  "properties": {
+    "limit": {
+      "default": 5,
+      "maximum": 10,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Project Id"
+    },
+    "query": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Words to match in the task title or description",
+      "title": "Query"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "enum": [
+            "todo",
+            "in_progress",
+            "blocked",
+            "done"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Status"
+    }
+  },
+  "title": "search_tasks",
+  "type": "object",
+  "x-worksphere": {
+    "compensation": null,
+    "executes_writes": false,
+    "idempotency": null,
+    "kind": "read",
+    "required_scope": "tasks:read",
+    "roles_allowed": [
+      "auditor",
+      "organisation_owner",
+      "project_manager",
+      "team_member"
+    ],
+    "timeout_seconds": 5.0
+  }
+}

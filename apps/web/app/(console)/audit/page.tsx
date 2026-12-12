@@ -1,0 +1,4 @@
+"use client";
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
+export default function AuditPage() { const [rows, setRows] = useState<any[]>([]); const [error, setError] = useState(""); useEffect(() => { api<any[]>("/v1/audit-logs").then(setRows).catch((err) => setError(err.message)); }, []); return <div><h1>Audit log</h1><p className="lede">Accountability events for the active organisation.</p>{error && <p className="err" role="alert">{error}</p>}<div className="card"><table className="table"><thead><tr><th>Action</th><th>Resource</th><th>Actor</th><th>When</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td>{row.action}</td><td>{row.resource_type}</td><td>{row.actor_email || "system"}</td><td>{new Date(row.created_at).toLocaleString()}</td></tr>)}</tbody></table>{!rows.length && !error && <p className="muted">No audit events yet.</p>}</div></div>; }

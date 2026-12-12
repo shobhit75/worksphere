@@ -1,0 +1,12 @@
+# Which prompt version each environment runs. Changing a pin is a reviewed PR; the previous
+# line is the rollback target. In an incident an operator may set AI_PROMPT_PIN_<ID>=<version>
+# on the service for an immediate rollback, then follow up with a PR to this file.
+default:
+  ask: 1.1.0
+  agent_decide: 1.0.0
+production:
+  ask: 1.1.0
+  agent_decide: 1.0.0
+staging:
+  ask: 1.1.0
+  agent_decide: 1.0.0

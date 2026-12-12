@@ -1,0 +1,11 @@
+{
+  "tools": [
+    "get_project_summary.json",
+    "list_projects.json",
+    "propose_create_task.json",
+    "propose_update_task_status.json",
+    "search_knowledge.json",
+    "search_tasks.json"
+  ],
+  "version": 1
+}

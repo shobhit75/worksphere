@@ -1,0 +1,76 @@
+{
+  "budgets": {
+    "hard_transition_limit": "max_decisions*3 + max_write_proposals + 4",
+    "invalid_model_decisions": "escalate to a human",
+    "max_decisions": 6,
+    "max_write_proposals": 3,
+    "repeated_identical_tool_call": "escalate to a human"
+  },
+  "description": "Bounded, human-in-the-loop agent. Reads tenant data with allow-listed tools and STAGES writes as proposals; only an approving person (via the API gateway) can execute them.",
+  "failure_policy": {
+    "terminal": "escalated",
+    "tool_error": "recorded as an observation, never leaks internals",
+    "tool_timeout_seconds": 5.0
+  },
+  "human_approval": {
+    "approver_roles": [
+      "organisation_owner",
+      "project_manager",
+      "team_member"
+    ],
+    "auditor": "read-only, cannot approve",
+    "required_for": "every write"
+  },
+  "id": "workspace_assistant_agent",
+  "owner": "ai-platform@worksphere.local",
+  "prompt": {
+    "id": "agent_decide",
+    "pinned_in": "prompts/active.yaml",
+    "rollback_env": "AI_PROMPT_PIN_AGENT_DECIDE"
+  },
+  "state_machine": {
+    "checkpoint": "after every node (Postgres in production, memory in tests); resume is idempotent",
+    "edges": {
+      "await_approval": [
+        "finalize"
+      ],
+      "decide": [
+        "run_read",
+        "stage_write",
+        "finalize",
+        "done"
+      ],
+      "finalize": [
+        "done"
+      ],
+      "run_read": [
+        "decide"
+      ],
+      "stage_write": [
+        "decide",
+        "await_approval"
+      ]
+    },
+    "interrupt_before": [
+      "await_approval"
+    ],
+    "nodes": [
+      "decide",
+      "run_read",
+      "stage_write",
+      "await_approval",
+      "finalize",
+      "done"
+    ],
+    "start": "decide"
+  },
+  "tools": [
+    "get_project_summary",
+    "list_projects",
+    "propose_create_task",
+    "propose_update_task_status",
+    "search_knowledge",
+    "search_tasks"
+  ],
+  "version": "1.0.0"
+}

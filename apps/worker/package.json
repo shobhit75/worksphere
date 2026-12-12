@@ -1,0 +1,9 @@
+{
+  "name": "@atlas/worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BullMQ workers built from the API image",
+  "scripts": {
+    "start": "node ../api/dist/worker.js"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "atlas-work-platform",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "apps/worker",
+    "packages/shared"
+  ],
+  "scripts": {
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "ai:eval": "cd apps/ai && python -m evals.run_evals",
+    "ai:test": "cd apps/ai && python -m pytest -q"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

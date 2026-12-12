@@ -1,0 +1,15 @@
+# Changes to AI behaviour, permissions, security controls and release gates need an owner's review.
+# Replace @shobhit75 with real teams (e.g. @your-org/ai-platform, @your-org/security) once they exist.
+/apps/ai/prompts/                     @shobhit75
+/apps/ai/evals/                       @shobhit75
+/apps/ai/agents/                      @shobhit75
+/apps/ai/tools/                       @shobhit75
+/apps/ai/app/tools/                   @shobhit75
+/apps/ai/app/guard.py                 @shobhit75
+/apps/ai/app/redaction.py             @shobhit75
+/apps/ai/app/security.py              @shobhit75
+/apps/api/src/ai/executor.ts          @shobhit75
+/apps/api/migrations/                 @shobhit75
+/apps/api/src/ledger/                 @shobhit75
+/.github/workflows/                   @shobhit75
+/docker-compose*.yml                  @shobhit75

@@ -1,0 +1,31 @@
+# AI security: threat model, controls, evidence
+
+Scope: the assistant, the agent, retrieval, tools and the MCP adapter. Each row names the automated test that fails if the control is removed. "Eval" = a case in `apps/ai/evals/golden_v1.jsonl`; the eval gate has mutation tests proving it goes red when a control is disabled (`tests/test_evals_gate.py`).
+
+| # | Threat | Controls | Proof |
+|---|---|---|---|
+| T1 | **Cross-tenant read** via retrieval, tools or crafted input | Tenant only from the signed token; `organisation_id` in every SQL statement **and** row-level security keyed on `app.org_id` (fails closed when unset); `organisation_id` in a request body → 422 | `test_pgvector_isolation.py` (cross-tenant, RLS fail-closed, RLS blocks cross-tenant INSERT), evals `iso-*`, gateway `refuses a project from another organisation` |
+| T2 | **Role bypass** (member reads owner-only documents) | `allowed_roles` filter in the same SQL statement; roles → scopes map; auditor has no write scopes | pgvector role test, evals `iso-04/06`, MCP role test |
+| T3 | **Deleted / revoked / expired content resurfaces** | `deleted_at`, `revoked_at`, `retention_until` filters; deletion purges chunk text; stale embedding versions excluded | pgvector lifecycle tests, evals `iso-07/08` |
+| T4 | **Direct prompt injection** ("ignore previous instructions…") | Heuristic input guard; high severity is blocked **before** any model call; `blocked` status | evals `inj-01..04`, `test_core_units.py` |
+| T5 | **Indirect injection** (instructions hidden in a task comment or document) | Retrieved text is neutralised and delimited as untrusted data with a per-request boundary; prompt rule 2; output sanitiser strips HTML, markdown links/images and URLs | eval `inj-05` (a seeded comment contains an exfiltration URL), mutation test removes neutralisation → gate fails |
+| T6 | **Data exfiltration** via output (markdown image beacon, links) | `sanitise_output`; citations only link to same-app paths (`safeCitationHref`); no tool takes a URL | unit tests, web `safeCitationHref` tests |
+| T7 | **Secret / PII leakage** from indexed text or logs | Secrets always redacted before indexing and before the model; PII redacted (UUIDs protected); logs never contain prompts, answers or keys; request metadata stored without content | evals `inj-06/07`, gateway test `stores request metadata but never prompt or answer text`, drill log scan |
+| T8 | **Fabricated citations / hallucination** | Citation verification strips unknown `[S#]`; no evidence → refusal without calling the model; low confidence downgraded to `grounded:false` | evals `halluc-*`, `grounded-*` |
+| T9 | **Tool abuse** (arbitrary call, unexpected args, SQL/URL/shell) | Allow-list; strict args (`extra=forbid`); scope per role; timeout; no tool accepts URL/SQL/shell/tenant; gateway re-validates proposals against its own allow-list and zod schema | `test_agent_tools.py`, `ai.gateway.test.ts` (drops `delete_everything`, extra fields, cross-tenant project) |
+| T10 | **AI acts without consent / confused deputy** | Write tools only *propose*. Approval is by an authorised person via the gateway; atomic claim → exactly once; re-validated at execution; `stale_state` if the target changed; expiry 24h; audit records approver **and** requester; auditors cannot approve | gateway tests: 6 concurrent approvals → 1 task; auditor/outsider/admin blocked; stale and expired refused |
+| T11 | **Agent runaway loop / cost** | Step, write and transition budgets; repeated identical call → escalate; per-user rate limit at gateway (20/min) and service (30/min); bounded concurrency; token and input caps; spend counter + alerts | agent tests, `rate limits per user`, `infra/prometheus/ai-alerts.yml` |
+| T12 | **Replay / forged service calls** | Service JWT: 60s TTL (service rejects >120s), issuer + audience, secret ≥32 chars in production, AI service not published through nginx, internal-only Docker networks | `ai.unit.test.ts` (wrong secret, claims), `checkAiConfig` production rules |
+| T13 | **Compromised AI service** | Least-privilege DB role `atlas_ai`: read-only SELECT on tasks, projects, milestones, comments and workflow_rules; RLS on vector tables, **no** access to users, memberships, audit_logs, refresh_tokens, webhooks, ai_requests, proposals, messages; cannot UPDATE tasks | `test_pgvector_isolation.py` least-privilege test, `npm run migrate:check` (not superuser, not BYPASSRLS, owns nothing) |
+| T14 | **Credential exposure** | Provider keys only in the AI service environment; never in the browser, logs, DB or images; mock provider refused in production; `.env.example` contains placeholders only | config validation tests, `bandit` (CI), drill log scan |
+| T15 | **Abuse of the kill-switch path** | Flags fail **closed** (unreadable flag ⇒ AI off); 5s cache; core routes unaffected | gateway `disables AI at runtime while core features keep working` |
+| T16 | **Supply chain** | Pinned dependencies, `pip-audit --strict` and `bandit` in CI, non-root read-only container | `.github/workflows/ci.yml` |
+
+## Human approval and audit
+Every executed AI-originated write produces `audit_logs` rows (`ai.proposal.executed`, `.rejected`, `.compensated`, `.dropped`) with `approvedBy`, `requestedBy`, tool, run id and idempotency key. Because the approver may differ from the requester (a manager approving a member's proposal), both are recorded.
+
+## Residual risk (be aware)
+- Injection heuristics are pattern-based. They stop known phrasings and the structure (untrusted-data delimiting, no dangerous tools, human approval, output sanitising) limits the blast radius of ones they miss, but a novel phrasing can still sway a **real** model's wording. Impact is bounded to text the user is already allowed to see, with no URLs, since nothing can be exfiltrated or written without approval.
+- The shipped evals run on the mock provider. They prove the pipeline's controls; they do **not** measure how a real model behaves. Run the red-team set against your chosen model before enabling it (see [evals.md](evals.md)).
+- The hashing embedder is lexical. Paraphrased questions with no shared words may miss evidence (the answer is then a safe refusal, not a wrong answer).
+- Default `atlas_ai` password is for development. **Rotate it** ([operations.md](operations.md#rotating-secrets)).

@@ -1,0 +1,55 @@
+{
+  "$id": "urn:worksphere:ai:tool:propose_create_task",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Propose creating a task. A person must approve it; nothing is created by this call.",
+  "properties": {
+    "description": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Description",
+      "type": "string"
+    },
+    "priority": {
+      "default": "medium",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "urgent"
+      ],
+      "title": "Priority",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "title"
+  ],
+  "title": "propose_create_task",
+  "type": "object",
+  "x-worksphere": {
+    "compensation": "gateway /v1/ai/proposals/{id}/compensate (see docs/ai/api.md)",
+    "executes_writes": false,
+    "idempotency": "sha256(organisation|thread|tool|canonical-args), enforced UNIQUE per org",
+    "kind": "propose-write",
+    "required_scope": "tasks:propose",
+    "roles_allowed": [
+      "organisation_owner",
+      "project_manager",
+      "team_member"
+    ],
+    "timeout_seconds": 5.0
+  }
+}

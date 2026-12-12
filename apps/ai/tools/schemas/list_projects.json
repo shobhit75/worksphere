@@ -1,0 +1,31 @@
+{
+  "$id": "urn:worksphere:ai:tool:list_projects",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "List the projects in the user's organisation.",
+  "properties": {
+    "limit": {
+      "default": 20,
+      "maximum": 20,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    }
+  },
+  "title": "list_projects",
+  "type": "object",
+  "x-worksphere": {
+    "compensation": null,
+    "executes_writes": false,
+    "idempotency": null,
+    "kind": "read",
+    "required_scope": "projects:read",
+    "roles_allowed": [
+      "auditor",
+      "organisation_owner",
+      "project_manager",
+      "team_member"
+    ],
+    "timeout_seconds": 5.0
+  }
+}

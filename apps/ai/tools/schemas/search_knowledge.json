@@ -1,0 +1,40 @@
+{
+  "$id": "urn:worksphere:ai:tool:search_knowledge",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Semantic search over documents and records the user may read.",
+  "properties": {
+    "limit": {
+      "default": 3,
+      "maximum": 5,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    },
+    "query": {
+      "maxLength": 200,
+      "minLength": 2,
+      "title": "Query",
+      "type": "string"
+    }
+  },
+  "required": [
+    "query"
+  ],
+  "title": "search_knowledge",
+  "type": "object",
+  "x-worksphere": {
+    "compensation": null,
+    "executes_writes": false,
+    "idempotency": null,
+    "kind": "read",
+    "required_scope": "knowledge:read",
+    "roles_allowed": [
+      "auditor",
+      "organisation_owner",
+      "project_manager",
+      "team_member"
+    ],
+    "timeout_seconds": 8.0
+  }
+}
